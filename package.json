@@ -1,0 +1,118 @@
+{
+  "name": "fsrs-spelling-studio",
+  "productName": "FSRS 单词拼写工坊",
+  "version": "2.0.0",
+  "description": "基于 Electron + FSRS-5 的外研版高中英语选必一、选必二桌面端单词拼写练习应用",
+  "author": "yulaoshizuikeai",
+  "license": "MIT",
+  "homepage": "https://github.com/yulaoshizuikeai/fsrs-spelling-studio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yulaoshizuikeai/fsrs-spelling-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yulaoshizuikeai/fsrs-spelling-studio/issues"
+  },
+  "keywords": [
+    "electron",
+    "fsrs",
+    "english",
+    "vocabulary",
+    "spelling",
+    "spaced-repetition"
+  ],
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node -e \"['src/main/main.js','src/main/preload.js','src/main/storage-service.js','src/main/audio-service.js'].forEach(f=>require('child_process').execFileSync(process.execPath,['--check',f]))\"",
+    "pack": "electron-builder --dir",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.yulaoshizuikeai.fsrs-spelling-studio",
+    "productName": "FSRS 单词拼写工坊",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "data/words.js",
+      "data/words.json",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "FSRS-Spelling-Studio-${version}-Windows-Setup.${ext}",
+      "shortcutName": "FSRS 单词拼写工坊"
+    },
+    "portable": {
+      "artifactName": "FSRS-Spelling-Studio-${version}-Windows-Portable.${ext}"
+    },
+    "mac": {
+      "icon": "assets/icon-mac.png",
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "FSRS-Spelling-Studio-${version}-macOS-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Education",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "FSRS-Spelling-Studio-${version}-Linux-${arch}.${ext}"
+    }
+  }
+}

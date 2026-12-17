@@ -1,0 +1,166 @@
+/* ==========================================================================
+   FSRS 拼写工坊 — Quiet Desk Instrument Design System
+   Light: Mineral Paper + Ink Teal | Dark: Quiet Graphite + Ink Teal
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-subtle: #efefeb;
+  --surface-hover: #e7e7e2;
+  --border: #e3e3de;
+  --border-strong: #cbcbc4;
+
+  --text: #18181b;
+  --text-secondary: #4b5563;
+  --text-muted: #63666a;
+
+  --primary: #0f766e;
+  --primary-hover: #0d645d;
+  --on-primary: #ffffff;
+  --primary-soft: rgba(15, 118, 110, 0.08);
+  --primary-border: rgba(15, 118, 110, 0.28);
+
+  --good: #166534;
+  --good-soft: rgba(22, 101, 52, 0.08);
+  --good-border: rgba(22, 101, 52, 0.26);
+
+  --warn: #92400e;
+  --warn-soft: rgba(146, 64, 14, 0.08);
+  --warn-border: rgba(146, 64, 14, 0.28);
+
+  --bad: #b91c1c;
+  --bad-soft: rgba(185, 28, 28, 0.08);
+  --bad-border: rgba(185, 28, 28, 0.28);
+
+  --easy: #075985;
+  --easy-soft: rgba(7, 89, 133, 0.08);
+  --easy-border: rgba(7, 89, 133, 0.26);
+
+  --heat-1: rgba(15, 118, 110, 0.22);
+  --heat-2: rgba(15, 118, 110, 0.45);
+  --heat-3: rgba(15, 118, 110, 0.72);
+  --heat-4: rgba(15, 118, 110, 1.0);
+
+  --backdrop: rgba(24, 24, 27, 0.34);
+  --shadow-modal: 0 24px 60px -12px rgba(24, 24, 27, 0.18), 0 0 0 1px var(--border);
+  --titlebar-h: 42px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --font-sans: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", "SF Mono", "Consolas", monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #141517;
+  --surface: #1c1e22;
+  --surface-subtle: #24272c;
+  --surface-hover: #2d3138;
+  --border: #2c3037;
+  --border-strong: #3f454f;
+
+  --text: #ecece8;
+  --text-secondary: #a8a8a2;
+  --text-muted: #8e8e88;
+
+  --primary: #36c5b6;
+  --primary-hover: #56d4c6;
+  --on-primary: #0d1f1d;
+  --primary-soft: rgba(54, 197, 182, 0.12);
+  --primary-border: rgba(54, 197, 182, 0.34);
+
+  --good: #5fd08a;
+  --good-soft: rgba(95, 208, 138, 0.11);
+  --good-border: rgba(95, 208, 138, 0.3);
+
+  --warn: #e5b454;
+  --warn-soft: rgba(229, 180, 84, 0.11);
+  --warn-border: rgba(229, 180, 84, 0.32);
+
+  --bad: #f27979;
+  --bad-soft: rgba(242, 121, 121, 0.12);
+  --bad-border: rgba(242, 121, 121, 0.34);
+
+  --easy: #68b8e8;
+  --easy-soft: rgba(104, 184, 232, 0.11);
+  --easy-border: rgba(104, 184, 232, 0.3);
+
+  --heat-1: rgba(54, 197, 182, 0.22);
+  --heat-2: rgba(54, 197, 182, 0.45);
+  --heat-3: rgba(54, 197, 182, 0.72);
+  --heat-4: rgba(54, 197, 182, 1.0);
+
+  --backdrop: rgba(0, 0, 0, 0.56);
+  --shadow-modal: 0 28px 64px -12px rgba(0, 0, 0, 0.62), 0 0 0 1px var(--border);
+}
+
+/* Reset & Base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow-x: hidden;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* ==========================================================================
+   Custom Frameless Titlebar (42px height, matches main.js titleBarOverlay)
+   ========================================================================== */
