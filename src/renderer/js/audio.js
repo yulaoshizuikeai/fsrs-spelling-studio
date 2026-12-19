@@ -237,10 +237,132 @@
     }
   }
 
+  let browserPrefetchCancelled = false;
+  let activePrefetchUnsub = null;
+  let prefetchInFlight = false;
+
+  function speakSlow(text, accent) {
+    return speak(text, accent, 0.72);
+  }
+
   function prefetch(text, accent) {
     const cleaned = cleanWord(text);
     if (!cleaned) return;
     resolveAudioUrl(cleaned, accent).catch(() => {});
+  }
+
+  async function prefetchBatch(words, accent, onProgress) {
+    const norm = accent === 'uk' ? 'uk' : 'us';
+    const seen = new Set();
+    const list = [];
+    for (const raw of Array.isArray(words) ? words : []) {
+      const cleaned = cleanWord(raw);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(cleaned);
+    }
+
+    const total = list.length;
+    if (total === 0) {
+      return { ok: true, total: 0, cached: 0, fetched: 0, failed: 0, cancelled: false, errors: [] };
+    }
+
+    if (typeof activePrefetchUnsub === 'function') {
+      try { activePrefetchUnsub(); } catch (e) {}
+      activePrefetchUnsub = null;
+    }
+
+    if (global.DesktopAPI && typeof global.DesktopAPI.prefetchAudioBatch === 'function') {
+      if (typeof onProgress === 'function' && typeof global.DesktopAPI.onAudioPrefetchProgress === 'function') {
+        activePrefetchUnsub = global.DesktopAPI.onAudioPrefetchProgress((evt) => {
+          try { onProgress(evt); } catch (e) {}
+        });
+      }
+      prefetchInFlight = true;
+      try {
+        const res = await global.DesktopAPI.prefetchAudioBatch({
+          words: list,
+          accent: norm,
+          concurrency: 3
+        });
+        return res || { ok: false, total, cached: 0, fetched: 0, failed: total, cancelled: false, errors: [] };
+      } catch (e) {
+        return {
+          ok: false,
+          total,
+          cached: 0,
+          fetched: 0,
+          failed: total,
+          cancelled: false,
+          errors: [String((e && e.message) || e)]
+        };
+      } finally {
+        prefetchInFlight = false;
+        if (typeof activePrefetchUnsub === 'function') {
+          try { activePrefetchUnsub(); } catch (e) {}
+          activePrefetchUnsub = null;
+        }
+      }
+    }
+
+    // Browser fallback: simple sequential warm-up
+    browserPrefetchCancelled = false;
+    prefetchInFlight = true;
+    let done = 0;
+    let cached = 0;
+    let fetched = 0;
+    let failed = 0;
+    const errors = [];
+
+    try {
+      for (const word of list) {
+        if (browserPrefetchCancelled) break;
+        const memKey = `${norm}:${word.toLowerCase()}`;
+        if (memoryAudioCache.has(memKey)) {
+          cached++;
+        } else {
+          try {
+            const url = await resolveAudioUrl(word, norm);
+            if (typeof global.fetch === 'function') {
+              await global.fetch(url, { mode: 'no-cors' });
+            }
+            fetched++;
+          } catch (e) {
+            failed++;
+            errors.push({ word, error: String((e && e.message) || e) });
+          }
+        }
+        done++;
+        if (typeof onProgress === 'function') {
+          try {
+            onProgress({ done, total, cached, fetched, failed, currentWord: word });
+          } catch (e) {}
+        }
+      }
+      return {
+        ok: !browserPrefetchCancelled && failed === 0,
+        total,
+        cached,
+        fetched,
+        failed,
+        cancelled: browserPrefetchCancelled,
+        errors
+      };
+    } finally {
+      prefetchInFlight = false;
+    }
+  }
+
+  function cancelPrefetch() {
+    browserPrefetchCancelled = true;
+    if (global.DesktopAPI && typeof global.DesktopAPI.cancelAudioPrefetch === 'function') {
+      try {
+        return global.DesktopAPI.cancelAudioPrefetch();
+      } catch (e) {}
+    }
+    return { ok: true, cancelled: prefetchInFlight };
   }
 
   global.SoundEngine = {
@@ -253,7 +375,10 @@
     playError,
     playDemoSequence,
     speak,
+    speakSlow,
     prefetch,
+    prefetchBatch,
+    cancelPrefetch,
     clearMemoryCache: function () {
       memoryAudioCache.clear();
     }

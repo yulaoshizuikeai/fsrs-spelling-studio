@@ -15,6 +15,9 @@
   let idbPromise = null;
   let boundFileHandle = null;
   let fileSyncTimer = null;
+  let debounceTimer = null;
+  let pendingData = null;
+  let pendingCallback = null;
 
   function openIDB() {
     if (idbPromise) return idbPromise;
@@ -93,6 +96,12 @@
 
   function clearAll() {
     clearTimeout(fileSyncTimer);
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    pendingData = null;
+    pendingCallback = null;
     try {
       global.localStorage.removeItem(STORE_KEY);
     } catch (e) {}
@@ -168,6 +177,13 @@
   }
 
   function save(data, onSyncStatus) {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    pendingData = null;
+    pendingCallback = null;
+
     const payload = Object.assign({}, data, { savedAt: Date.now(), version: 2 });
     let lsOk = false;
     try {
@@ -187,26 +203,26 @@
               desktopOk: !!(res && res.ok),
               lsOk,
               idbOk: true,
+              idbSkipped: true,
               savedAt: payload.savedAt
             });
           }
         });
+      return payload.savedAt;
     }
 
     const idbDone = saveIDB(payload);
 
-    if (!isDesktop()) {
-      idbDone.then((idbOk) => {
-        if (typeof onSyncStatus !== 'function') return;
-        if (boundFileHandle) {
-          onSyncStatus({ lsOk, idbOk, fileSyncing: true, savedAt: payload.savedAt });
-        } else {
-          onSyncStatus({ lsOk, idbOk, fileName: '', savedAt: payload.savedAt });
-        }
-      });
-    }
+    idbDone.then((idbOk) => {
+      if (typeof onSyncStatus !== 'function') return;
+      if (boundFileHandle) {
+        onSyncStatus({ lsOk, idbOk, fileSyncing: true, savedAt: payload.savedAt });
+      } else {
+        onSyncStatus({ lsOk, idbOk, fileName: '', savedAt: payload.savedAt });
+      }
+    });
 
-    if (boundFileHandle && !isDesktop()) {
+    if (boundFileHandle) {
       clearTimeout(fileSyncTimer);
       fileSyncTimer = setTimeout(() => {
         Promise.all([idbDone, writeBoundFile(payload)]).then(([idbOk, fileOk]) => {
@@ -226,6 +242,43 @@
     return payload.savedAt;
   }
 
+  function saveDebounced(data, onSyncStatus, delayMs) {
+    const wait = Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : 500;
+    pendingData = data;
+    if (typeof onSyncStatus === 'function') {
+      pendingCallback = onSyncStatus;
+    }
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+    }
+    debounceTimer = setTimeout(() => {
+      const nextData = pendingData;
+      const nextCb = pendingCallback;
+      debounceTimer = null;
+      pendingData = null;
+      pendingCallback = null;
+      if (nextData !== null && nextData !== undefined) {
+        save(nextData, nextCb);
+      }
+    }, wait);
+    return true;
+  }
+
+  function flushPending(onSyncStatus) {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (pendingData === null || pendingData === undefined) {
+      return null;
+    }
+    const nextData = pendingData;
+    const nextCb = typeof onSyncStatus === 'function' ? onSyncStatus : pendingCallback;
+    pendingData = null;
+    pendingCallback = null;
+    return save(nextData, nextCb);
+  }
+
   global.StorageEngine = {
     STORE_KEY,
     isDesktop,
@@ -233,6 +286,8 @@
     loadSync,
     loadIDB,
     save,
+    saveDebounced,
+    flushPending,
     clearAll,
     supportsFileSync,
     hasBoundFile,
