@@ -254,8 +254,8 @@ html.is-desktop .titlebar {
 .quick-toggles {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 3px;
 }
 
 .ghost-pill {
@@ -431,6 +431,27 @@ html.is-desktop .titlebar {
 .badge.state-review,
 .badge.state-mastered { color: var(--good); background: var(--good-soft); }
 
+.badge.badge-leech {
+  color: var(--leech);
+  background: var(--leech-soft);
+  border: 1px solid var(--leech-border);
+}
+
+.meta-variant {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  line-height: 1.45;
+}
+
 .session-progress {
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -479,11 +500,28 @@ html.is-desktop .titlebar {
   min-height: 1.2em;
 }
 
+.meaning-block.dictation-masked .meaning-pos {
+  display: none;
+}
+
+.meaning-block.dictation-masked .meaning-main {
+  font-size: clamp(1.18rem, 2vw, 1.42rem);
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.phonetic-text.dictation-masked {
+  color: var(--border-strong);
+  letter-spacing: 0.08em;
+}
+
 .phonetic-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 28px;
   margin-bottom: 26px;
 }
@@ -524,6 +562,20 @@ html.is-desktop .titlebar {
 .speak-btn svg {
   width: 14px;
   height: 14px;
+}
+
+.speak-slow-btn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.speak-slow-btn:hover {
+  border-color: var(--primary-border);
+  color: var(--primary);
+  background: var(--primary-soft);
 }
 
 /* Signature Baseline-Cursor Typing Slots */
