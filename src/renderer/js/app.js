@@ -106,7 +106,6 @@
   let heatmapDays = 28;
   let forecastDays = 7;
   let prefetchRunning = false;
-  let prefetchUnsub = null;
   let localDebounceTimer = null;
 
   const SYL_ONSETS = new Set([
@@ -386,7 +385,9 @@
     const word = String(w.word || '').trim();
     if (!word || !/[a-zA-Z0-9]/.test(word)) return null;
     const id = w.id ? String(w.id) : `custom_${Date.now()}_${fallbackIdx || 0}_${Math.random().toString(36).slice(2, 6)}`;
-    const unit = /^U[1-6]$/.test(String(w.unit || '')) ? String(w.unit) : 'U1';
+    const rawUnit = String(w.unit || '').trim();
+    const unitMatch = rawUnit.match(/\b(?:unit\s*|u)([1-6])\b/i);
+    const unit = unitMatch ? `U${unitMatch[1]}` : 'U1';
     return {
       id,
       word,
@@ -1153,6 +1154,8 @@
     } else {
       shiftSlotStatesOnInsert(pointer);
       queue.splice(pointer, 0, wordObj);
+      undoStack = [];
+      updateUndoButton();
     }
     saveState();
     updateMetrics();
@@ -1581,7 +1584,7 @@
   }
 
   function tryMatchVariantChar(ch, targetIdx) {
-    if (state.settings.acceptVariants === 'strict' || variantCandidates.length === 0) return null;
+    if (inRetypeDrill || state.settings.acceptVariants === 'strict' || variantCandidates.length === 0) return null;
     const lowerCh = ch.toLowerCase();
     for (let i = 0; i < variantCandidates.length; i++) {
       const cand = variantCandidates[i];
@@ -2160,15 +2163,21 @@
         c.error_resolved = true;
         if (state.mode === 'errors') {
           let activeChanged = false;
+          let removedAny = false;
           for (let idx = queue.length - 1; idx >= 0; idx--) {
             if (queue[idx].id !== w.id) continue;
             queue.splice(idx, 1);
             shiftSlotStatesOnDelete(idx);
+            removedAny = true;
             if (idx < pointer) {
               pointer = Math.max(0, pointer - 1);
             } else if (idx === pointer) {
               activeChanged = true;
             }
+          }
+          if (removedAny) {
+            undoStack = [];
+            updateUndoButton();
           }
           if (activeChanged || queue.length === 0 || pointer >= queue.length) {
             renderCurrentCard();
@@ -2410,7 +2419,7 @@
     const fcEl = document.getElementById('forgetting-curve-chart');
     if (fcEl) {
       if (window.VocabAnalytics && typeof window.VocabAnalytics.renderForgettingCurveSVG === 'function') {
-        window.VocabAnalytics.renderForgettingCurveSVG(fcEl, avgS, Number(state.settings.desiredRetention) || 0.9);
+        window.VocabAnalytics.renderForgettingCurveSVG(fcEl, avgS, Number(state.settings.desiredRetention) || 0.9, getFsrsOptions());
       } else {
         fcEl.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:0.8rem;">暂无足够记忆数据</div>';
       }
@@ -2863,15 +2872,21 @@
     rebuildActiveWords();
 
     let activeDeleted = false;
+    let removedAny = false;
     for (let idx = queue.length - 1; idx >= 0; idx--) {
       if (queue[idx].id !== wordId) continue;
       queue.splice(idx, 1);
       shiftSlotStatesOnDelete(idx);
+      removedAny = true;
       if (idx < pointer) {
         pointer = Math.max(0, pointer - 1);
       } else if (idx === pointer) {
         activeDeleted = true;
       }
+    }
+    if (removedAny) {
+      undoStack = [];
+      updateUndoButton();
     }
 
     if (activeDeleted || queue.length === 0 || pointer >= queue.length) {
@@ -4069,18 +4084,6 @@
     const syncData = loadState();
     updateToolbarUI();
     bindEvents();
-
-    if (window.DesktopAPI && typeof window.DesktopAPI.onAudioPrefetchProgress === 'function' && !prefetchUnsub) {
-      prefetchUnsub = window.DesktopAPI.onAudioPrefetchProgress((prog) => {
-        if (!prefetchRunning || !prog) return;
-        const fillEl = document.getElementById('prefetch-fill');
-        const labelEl = document.getElementById('prefetch-label');
-        const done = Number(prog.done ?? prog.completed ?? ((prog.cached || 0) + (prog.fetched || 0) + (prog.failed || 0)));
-        const total = Number(prog.total) || 1;
-        if (fillEl) fillEl.style.width = `${Math.min(100, Math.round((done / total) * 100))}%`;
-        if (labelEl) labelEl.textContent = `${done}/${total} · 新下载 ${prog.fetched || 0} · 跳过 ${prog.cached || 0}`;
-      });
-    }
 
     if (window.StorageEngine && window.StorageEngine.isDesktop()) {
       let res = null;
