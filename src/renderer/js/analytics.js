@@ -201,25 +201,39 @@
     containerEl.innerHTML = parts.join('');
   }
 
-  function fallbackForgettingPoints(stability, maxDays) {
+  function resolveCurveParams(options) {
+    const w = options && Array.isArray(options.weights) ? options.weights : null;
+    if (w && w.length >= 21 && Number.isFinite(w[20]) && w[20] > 0) {
+      const decay = -w[20];
+      const factor = Math.pow(0.9, 1 / decay) - 1;
+      if (Number.isFinite(factor) && factor > 0) {
+        return { decay, factor };
+      }
+    }
+    return { decay: FSRS5_DECAY, factor: FSRS5_FACTOR };
+  }
+
+  function fallbackForgettingPoints(stability, maxDays, options) {
     const s = Math.max(0.1, stability);
+    const { decay, factor } = resolveCurveParams(options);
     const steps = 40;
     const pts = [];
     for (let i = 0; i <= steps; i++) {
       const day = (maxDays * i) / steps;
-      const r = Math.pow(1 + FSRS5_FACTOR * (day / s), FSRS5_DECAY);
+      const r = Math.pow(1 + factor * (day / s), decay);
       pts.push({ day: Number(day.toFixed(2)), r: Number(r.toFixed(4)) });
     }
     return pts;
   }
 
-  function optimalIntervalForRetention(stability, desiredRetention) {
+  function optimalIntervalForRetention(stability, desiredRetention, options) {
     const ret = clamp(desiredRetention || 0.9, 0.7, 0.99);
     const s = Math.max(0.1, stability);
-    return (s / FSRS5_FACTOR) * (Math.pow(ret, 1 / FSRS5_DECAY) - 1);
+    const { decay, factor } = resolveCurveParams(options);
+    return (s / factor) * (Math.pow(ret, 1 / decay) - 1);
   }
 
-  function renderForgettingCurveSVG(containerEl, stability, desiredRetention) {
+  function renderForgettingCurveSVG(containerEl, stability, desiredRetention, options) {
     if (!containerEl) return;
     const s = Number(stability);
     const targetR = clamp(Number.isFinite(desiredRetention) ? desiredRetention : 0.9, 0.7, 0.99);
@@ -235,17 +249,17 @@
       return;
     }
 
-    const optDay = optimalIntervalForRetention(s, targetR);
+    const optDay = optimalIntervalForRetention(s, targetR, options);
     const maxDays = clamp(Math.ceil(Math.max(optDay * 2.2, s * 1.4, 7)), 7, 365);
     const rawPoints =
       global.FSRS && typeof global.FSRS.getForgettingCurvePoints === 'function'
-        ? global.FSRS.getForgettingCurvePoints(s, maxDays)
-        : fallbackForgettingPoints(s, maxDays);
+        ? global.FSRS.getForgettingCurvePoints(s, maxDays, options)
+        : fallbackForgettingPoints(s, maxDays, options);
 
     const points =
       Array.isArray(rawPoints) && rawPoints.length >= 2
         ? rawPoints
-        : fallbackForgettingPoints(s, maxDays);
+        : fallbackForgettingPoints(s, maxDays, options);
 
     const padLeft = 40;
     const padRight = 18;
