@@ -24,7 +24,8 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node -e \"['src/main/main.js','src/main/preload.js','src/main/storage-service.js','src/main/audio-service.js'].forEach(f=>require('child_process').execFileSync(process.execPath,['--check',f]))\"",
+    "check": "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process');['src/main','src/renderer/js'].forEach(d=>{if(!fs.existsSync(d))return;fs.readdirSync(d).filter(f=>f.endsWith('.js')).sort().forEach(f=>cp.execFileSync(process.execPath,['--check',p.join(d,f)],{stdio:'inherit'}))})\"",
+    "test": "node tests/fsrs.test.js",
     "pack": "electron-builder --dir",
     "build:win": "electron-builder --win --publish never",
     "build:mac": "electron-builder --mac --publish never",

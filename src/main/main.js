@@ -102,6 +102,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    audio.cancelPrefetch();
     mainWindow = null;
   });
 
@@ -164,6 +165,57 @@ function registerIpcHandlers() {
     return { ok: true, data: parsed, filePath: res.filePaths[0] };
   });
 
+  ipcMain.handle('desktop:export-file', async (_event, opts) => {
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    const defaultName = typeof safeOpts.defaultName === 'string' && safeOpts.defaultName
+      ? safeOpts.defaultName
+      : 'export.txt';
+    const content = typeof safeOpts.content === 'string'
+      ? safeOpts.content
+      : (safeOpts.content == null ? '' : String(safeOpts.content));
+    const filters = Array.isArray(safeOpts.filters) && safeOpts.filters.length > 0
+      ? safeOpts.filters
+      : [{ name: '所有文件', extensions: ['*'] }];
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: typeof safeOpts.title === 'string' && safeOpts.title ? safeOpts.title : '导出文件',
+      defaultPath: defaultName,
+      filters
+    });
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
+    try {
+      fs.writeFileSync(res.filePath, content, 'utf-8');
+      return { ok: true, filePath: res.filePath };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  });
+
+  ipcMain.handle('desktop:import-text-file', async (_event, opts) => {
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    const title = typeof safeOpts.title === 'string' && safeOpts.title ? safeOpts.title : '导入文件';
+    const filters = Array.isArray(safeOpts.filters) && safeOpts.filters.length > 0
+      ? safeOpts.filters
+      : [
+          { name: '词表文件 (CSV / TSV / TXT / JSON)', extensions: ['csv', 'tsv', 'txt', 'json'] },
+          { name: '所有文件', extensions: ['*'] }
+        ];
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title,
+      properties: ['openFile'],
+      filters
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) {
+      return { ok: false, cancelled: true };
+    }
+    const filePath = res.filePaths[0];
+    try {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      return { ok: true, content, filePath };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  });
+
   ipcMain.handle('desktop:set-theme-overlay', (_event, opts) => {
     if (!mainWindow || mainWindow.isDestroyed() || !opts || typeof opts !== 'object') {
       return { ok: false };
@@ -189,6 +241,19 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('desktop:get-audio-cache-stats', () => audio.getCacheStats());
   ipcMain.handle('desktop:clear-audio-cache', () => audio.clearCache());
+  ipcMain.handle('desktop:prefetch-audio-batch', async (event, opts) => {
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    return audio.prefetchBatch(safeOpts, (progress) => {
+      try {
+        if (event && event.sender && !event.sender.isDestroyed()) {
+          event.sender.send('desktop:audio-prefetch-progress', progress);
+        }
+      } catch (e) {
+        // Ignore send errors if window is closing
+      }
+    });
+  });
+  ipcMain.handle('desktop:cancel-audio-prefetch', () => audio.cancelPrefetch());
 }
 
 const gotLock = app.requestSingleInstanceLock();
