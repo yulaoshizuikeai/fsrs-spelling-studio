@@ -34,19 +34,30 @@ function readJsonSafe(filePath) {
   }
 }
 
+let tmpSeq = 0;
+
 function writeJsonAtomic(filePath, data) {
   ensureDataDir();
-  const tmpPath = filePath + '.tmp';
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${++tmpSeq}.tmp`;
   const text = JSON.stringify(data, null, 2);
-  fs.writeFileSync(tmpPath, text, 'utf-8');
-  if (fs.existsSync(filePath) && filePath === PROGRESS_FILE) {
-    try {
-      fs.copyFileSync(filePath, BACKUP_FILE);
-    } catch (e) {
-      // Ignore rolling backup copy error
+  try {
+    fs.writeFileSync(tmpPath, text, 'utf-8');
+    if (fs.existsSync(filePath) && filePath === PROGRESS_FILE) {
+      try {
+        fs.copyFileSync(filePath, BACKUP_FILE);
+      } catch (e) {
+        // Ignore rolling backup copy error
+      }
     }
+    fs.renameSync(tmpPath, filePath);
+  } catch (e) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch (cleanupErr) {
+      // Ignore temp cleanup error
+    }
+    throw e;
   }
-  fs.renameSync(tmpPath, filePath);
 }
 
 function isValidProgress(obj) {

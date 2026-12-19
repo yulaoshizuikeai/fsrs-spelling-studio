@@ -10,6 +10,9 @@ const { DATA_DIR } = require('./storage-service');
 const CACHE_DIR = path.join(DATA_DIR, 'audio_cache');
 const inFlight = new Map();
 let cacheGeneration = 0;
+let prefetchGeneration = 0;
+let prefetchCancelled = false;
+let tmpSeq = 0;
 
 function ensureCacheDir(accent) {
   const dir = path.join(CACHE_DIR, accent === 'uk' ? 'uk' : 'us');
@@ -146,10 +149,40 @@ async function fetchFromDictionaryApi(text, accent) {
   return { buffer: res.buffer, source: 'dictionaryapi' };
 }
 
-/**
- * Resolve crisp human pronunciation MP3 as base64 data URI, cached on disk.
- */
-async function getAudio(word, accent) {
+function isValidCachedFile(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const buf = fs.readFileSync(filePath);
+    if (isValidAudioBuffer(buf, 'audio/mpeg')) {
+      return buf;
+    }
+    try {
+      fs.unlinkSync(filePath);
+    } catch (unlinkErr) {
+      // Ignore invalid cache removal error
+    }
+  } catch (e) {
+    // Fall through to network fetch
+  }
+  return null;
+}
+
+function writeAudioAtomic(filePath, buffer) {
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${++tmpSeq}.tmp`;
+  try {
+    fs.writeFileSync(tmp, buffer);
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch (cleanupErr) {
+      // Ignore temp cleanup error
+    }
+    // Non-fatal cache write failure
+  }
+}
+
+async function resolveAudioBuffer(word, accent) {
   const text = cleanWord(word);
   if (!text) return { ok: false, error: 'Empty word' };
 
@@ -157,25 +190,14 @@ async function getAudio(word, accent) {
   const filePath = cachePathFor(text, norm);
 
   // Instant disk cache hit
-  try {
-    if (fs.existsSync(filePath)) {
-      const buf = fs.readFileSync(filePath);
-      if (isValidAudioBuffer(buf, 'audio/mpeg')) {
-        return {
-          ok: true,
-          cached: true,
-          source: 'cache',
-          dataUrl: `data:audio/mpeg;base64,${buf.toString('base64')}`
-        };
-      }
-      try {
-        fs.unlinkSync(filePath);
-      } catch (unlinkErr) {
-        // Ignore invalid cache removal error
-      }
-    }
-  } catch (e) {
-    // Fall through to network fetch
+  const cachedBuf = isValidCachedFile(filePath);
+  if (cachedBuf) {
+    return {
+      ok: true,
+      cached: true,
+      source: 'cache',
+      buffer: cachedBuf
+    };
   }
 
   const key = `${norm}:${text.toLowerCase()}`;
@@ -200,20 +222,14 @@ async function getAudio(word, accent) {
     }
 
     if (taskGen === cacheGeneration) {
-      try {
-        const tmp = filePath + '.tmp';
-        fs.writeFileSync(tmp, result.buffer);
-        fs.renameSync(tmp, filePath);
-      } catch (e) {
-        // Non-fatal cache write failure
-      }
+      writeAudioAtomic(filePath, result.buffer);
     }
 
     return {
       ok: true,
       cached: false,
       source: result.source,
-      dataUrl: `data:audio/mpeg;base64,${result.buffer.toString('base64')}`
+      buffer: result.buffer
     };
   })().finally(() => {
     inFlight.delete(key);
@@ -221,6 +237,123 @@ async function getAudio(word, accent) {
 
   inFlight.set(key, task);
   return task;
+}
+
+/**
+ * Resolve crisp human pronunciation MP3 as base64 data URI, cached on disk.
+ */
+async function getAudio(word, accent) {
+  const res = await resolveAudioBuffer(word, accent);
+  if (!res.ok) {
+    return { ok: false, error: res.error };
+  }
+  return {
+    ok: true,
+    cached: res.cached,
+    source: res.source,
+    dataUrl: `data:audio/mpeg;base64,${res.buffer.toString('base64')}`
+  };
+}
+
+/**
+ * Cancel any active batch audio prefetch.
+ */
+function cancelPrefetch() {
+  prefetchCancelled = true;
+  prefetchGeneration++;
+  return { ok: true };
+}
+
+/**
+ * Prefetch multiple word pronunciations into disk cache with bounded concurrency.
+ */
+async function prefetchBatch(options, onProgress) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const rawWords = Array.isArray(opts.words) ? opts.words : [];
+  const norm = opts.accent === 'uk' ? 'uk' : 'us';
+  const rawConcurrency = Number(opts.concurrency);
+  const concurrency = Number.isFinite(rawConcurrency)
+    ? Math.max(1, Math.min(6, Math.floor(rawConcurrency)))
+    : 3;
+
+  // Deduplicate cleaned non-empty words preserving order
+  const seen = new Set();
+  const queue = [];
+  for (const w of rawWords) {
+    const cleaned = cleanWord(w);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    queue.push(cleaned);
+  }
+
+  const total = queue.length;
+  const myGen = ++prefetchGeneration;
+  prefetchCancelled = false;
+
+  let done = 0;
+  let cached = 0;
+  let fetched = 0;
+  let failed = 0;
+  let nextIndex = 0;
+  const errors = [];
+  const MAX_ERRORS = 100;
+
+  const isAborted = () => prefetchCancelled || myGen !== prefetchGeneration;
+
+  const emitProgress = (currentWord) => {
+    if (typeof onProgress !== 'function') return;
+    try {
+      onProgress({ done, total, cached, fetched, failed, currentWord });
+    } catch (e) {
+      // Ignore progress listener error
+    }
+  };
+
+  if (total === 0) {
+    return { ok: true, total: 0, cached: 0, fetched: 0, failed: 0, cancelled: false, errors: [] };
+  }
+
+  const workerCount = Math.min(concurrency, total);
+  const workers = [];
+  for (let i = 0; i < workerCount; i++) {
+    workers.push((async () => {
+      while (!isAborted()) {
+        const idx = nextIndex++;
+        if (idx >= total) break;
+        const word = queue[idx];
+        const res = await resolveAudioBuffer(word, norm);
+        done++;
+        if (res.ok) {
+          if (res.cached) {
+            cached++;
+          } else {
+            fetched++;
+          }
+        } else {
+          failed++;
+          if (errors.length < MAX_ERRORS) {
+            errors.push({ word, error: res.error || 'Unknown error' });
+          }
+        }
+        emitProgress(word);
+      }
+    })());
+  }
+
+  await Promise.all(workers);
+
+  const cancelled = isAborted();
+  return {
+    ok: !cancelled,
+    total,
+    cached,
+    fetched,
+    failed,
+    cancelled,
+    errors
+  };
 }
 
 function getCacheStats() {
@@ -244,6 +377,7 @@ function getCacheStats() {
 
 function clearCache() {
   cacheGeneration++;
+  cancelPrefetch();
   let removed = 0;
   ['us', 'uk'].forEach((norm) => {
     const dir = path.join(CACHE_DIR, norm);
@@ -264,6 +398,8 @@ module.exports = {
   CACHE_DIR,
   isValidAudioBuffer,
   getAudio,
+  prefetchBatch,
+  cancelPrefetch,
   getCacheStats,
   clearCache
 };
