@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: https://dict.youdao.com https://api.dictionaryapi.dev; connect-src 'self' https://dict.youdao.com https://api.dictionaryapi.dev; font-src 'self' data:;">
   <title>FSRS 拼写工坊 - 外研版 选必一 / 选必二</title>
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/layout.css">
@@ -31,7 +32,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M20 20l-3.8-3.8"/></svg>
         <span class="tb-btn-label">查词</span>
       </button>
-      <button class="tb-btn" id="btn-edit" type="button" title="编辑词库 / 删除词汇">
+      <button class="tb-btn" id="btn-edit" type="button" title="编辑词库 / 新增与导入词汇">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         <span class="tb-btn-label">编辑</span>
       </button>
@@ -58,6 +59,7 @@
           <button class="seg-btn active" data-book="all" type="button">全部</button>
           <button class="seg-btn" data-book="B1" type="button">选必一</button>
           <button class="seg-btn" data-book="B2" type="button">选必二</button>
+          <button class="seg-btn hidden" data-book="CUSTOM" id="tab-book-custom" type="button">自定义</button>
         </div>
         <div class="tab-group" id="mode-selector" role="tablist" aria-label="练习模式">
           <button class="seg-btn active" data-mode="fsrs" type="button">FSRS 排程</button>
@@ -70,6 +72,14 @@
       <div class="unit-row">
         <div class="unit-strip" id="unit-strip"></div>
         <div class="quick-toggles">
+          <button class="ghost-pill" id="btn-dictation" type="button" title="盲听听写模式：隐藏释义与音标，切词自动朗读">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0118 0v6"/><path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/><path d="M3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/></svg>
+            <span id="dictation-label">盲听</span>
+          </button>
+          <button class="ghost-pill" id="btn-retype" type="button" title="错后二次重拼：拼错或看答案后需无提示零错重拼一遍">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 014-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
+            <span id="retype-label">重拼</span>
+          </button>
           <button class="ghost-pill" id="btn-sfx" type="button" title="切换键盘轴体音效（点击循环切换）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
             <span id="sfx-label">音效 · 茶轴</span>
@@ -88,12 +98,12 @@
 
     <!-- Quiet Inline Metrics Strip -->
     <section class="metrics-strip" aria-label="当前范围进度">
-      <div class="metric-item">
+      <div class="metric-item" id="metric-due-wrap">
         <span class="metric-label">待复习</span>
         <span class="metric-value due" id="m-due">0</span>
       </div>
       <span class="metric-sep" aria-hidden="true"></span>
-      <div class="metric-item">
+      <div class="metric-item" id="metric-learning-wrap">
         <span class="metric-label">学习中</span>
         <span class="metric-value learn" id="m-learning">0</span>
       </div>
@@ -127,8 +137,10 @@
             <span class="meta-token meta-book" id="card-book-unit">B1 · Unit 1</span>
             <span class="meta-dot" aria-hidden="true"></span>
             <span class="meta-token" id="card-core-badge">词汇</span>
+            <span class="meta-variant hidden" id="card-variant-badge"></span>
             <span class="meta-dot" aria-hidden="true"></span>
             <span class="badge state-new" id="card-fsrs-state">新词</span>
+            <span class="badge badge-leech hidden" id="card-leech-badge" title="该词反复遗忘或多次错拼，建议拆解音节重点记忆">顽固词</span>
             <span class="meta-dot" aria-hidden="true"></span>
             <span class="meta-token meta-mono" id="card-ret-badge">稳定性 --</span>
           </div>
@@ -136,7 +148,7 @@
         </div>
 
         <div class="stage-center">
-          <div class="meaning-block">
+          <div class="meaning-block" id="meaning-block">
             <span class="meaning-pos" id="card-pos">n.</span>
             <span class="meaning-main" id="card-meaning">加载词库中...</span>
             <div class="meaning-extra" id="card-extra"></div>
@@ -147,6 +159,9 @@
             <button class="speak-btn" id="btn-speak" type="button" title="播放发音 (Tab)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 010 7.07"/><path d="M19.07 4.93a10 10 0 010 14.14"/></svg>
               <span>朗读</span>
+            </button>
+            <button class="speak-btn speak-slow-btn" id="btn-speak-slow" type="button" title="慢速朗读 0.72x (Shift+Tab)">
+              <span>0.72x</span>
             </button>
           </div>
 
@@ -181,6 +196,9 @@
                 <span class="rate-key">4</span>
               </button>
             </div>
+            <div class="auto-advance-track hidden" id="auto-advance-track" aria-hidden="true">
+              <div class="auto-advance-bar" id="auto-advance-bar"></div>
+            </div>
           </div>
         </div>
 
@@ -188,6 +206,7 @@
           <div class="footer-left">
             <button class="text-btn" id="btn-peek" type="button">查看答案 <span class="kbd">Alt+H</span></button>
             <button class="text-btn" id="btn-clear" type="button">清空重拼</button>
+            <button class="text-btn" id="btn-undo" type="button" disabled title="撤销上一次评分">撤销 <span class="kbd" id="kbd-undo">Ctrl+Z</span></button>
           </div>
           <div class="footer-right">
             <button class="text-btn text-btn-danger" id="btn-delete-current" type="button" title="从词库中删除当前词汇（可在「编辑」中恢复）">删除此词</button>
@@ -209,13 +228,15 @@
 
     <!-- Whisper Shortcut Line -->
     <div class="shortcut-bar" aria-label="快捷键">
-      <span><span class="kbd">Ctrl+K</span> 查词</span>
+      <span><span class="kbd" id="kbd-search">Ctrl+K</span> 查词</span>
       <span><span class="kbd">Tab</span> 朗读</span>
+      <span><span class="kbd">Shift+Tab</span> 慢速</span>
       <span><span class="kbd">Alt+H</span> 答案</span>
-      <span><span class="kbd">Backspace</span> 退格</span>
+      <span><span class="kbd" id="kbd-undo-bar">Ctrl+Z</span> 撤销</span>
       <span><span class="kbd">1-4</span> 评分</span>
       <span><span class="kbd">Space</span> 接受推荐</span>
-      <span><span class="kbd">Left/Right</span> 切词</span>
+      <span><span class="kbd">Esc</span> 跳过</span>
+      <span><span class="kbd">←/→</span> 切词</span>
     </div>
 
     <!-- Collapsible Error Drawer (Hairline Rule) -->
@@ -227,60 +248,118 @@
           <button class="text-btn" id="btn-toggle-drawer" type="button">展开</button>
         </div>
       </div>
-      <div class="word-table-wrap hidden" id="error-table-wrap">
-        <table class="word-table">
-          <thead>
-            <tr>
-              <th>单词</th>
-              <th>单元</th>
-              <th>释义</th>
-              <th>错拼</th>
-              <th>上次误拼</th>
-              <th>下次复习</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody id="error-table-body"></tbody>
-        </table>
+      <div class="drawer-panel hidden" id="error-table-wrap">
+        <div class="drawer-toolbar">
+          <input type="text" id="error-search-input" class="drawer-search" placeholder="筛选错词、释义或单元..." autocomplete="off">
+          <select id="error-sort-select" class="drawer-select" aria-label="排序方式">
+            <option value="errors">按错次排序</option>
+            <option value="rounds">按错误轮次</option>
+            <option value="due">按到期时间</option>
+          </select>
+          <div class="drawer-export-group">
+            <button class="text-btn btn-export-mini" id="btn-export-err-csv" type="button" title="导出错词 CSV">CSV</button>
+            <button class="text-btn btn-export-mini" id="btn-export-err-anki" type="button" title="导出 Anki TSV">Anki</button>
+            <button class="text-btn btn-export-mini" id="btn-export-err-cloze" type="button" title="导出 Anki 完形 TSV">Cloze</button>
+            <button class="text-btn btn-export-mini" id="btn-export-err-print" type="button" title="生成可打印听写纸 HTML">听写纸</button>
+          </div>
+        </div>
+        <div class="word-table-wrap">
+          <table class="word-table">
+            <thead>
+              <tr>
+                <th>单词 / 易错位</th>
+                <th>单元</th>
+                <th>释义</th>
+                <th>错次 / 轮</th>
+                <th>上次误拼</th>
+                <th>下次复习</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="error-table-body"></tbody>
+          </table>
+        </div>
+        <div class="drawer-more hidden" id="error-more-wrap">
+          <button class="text-btn" id="btn-error-show-more" type="button">显示更多</button>
+        </div>
       </div>
     </section>
   </div>
 
   <!-- Stats Modal -->
   <div class="modal-backdrop hidden" id="stats-modal">
-    <div class="modal">
+    <div class="modal modal-stats">
       <div class="modal-header">
         <h3>FSRS 学习统计与复习预测</h3>
-        <button class="text-btn" data-close="stats-modal" type="button">关闭</button>
+        <div class="modal-header-actions">
+          <div class="mini-seg" id="stats-scope-toggle" role="tablist" aria-label="统计范围">
+            <button class="mini-seg-btn active" data-scope="all" type="button">全部词库</button>
+            <button class="mini-seg-btn" data-scope="current" type="button">当前筛选</button>
+          </div>
+          <button class="text-btn" data-close="stats-modal" type="button">关闭</button>
+        </div>
       </div>
       <div class="modal-body">
-        <div class="stat-grid">
+        <div class="stat-grid stat-grid-5">
           <div class="stat-cell">
-            <span class="metric-label">词库总词数</span>
+            <span class="metric-label">词库词数</span>
             <span class="metric-value" id="s-total">0</span>
           </div>
           <div class="stat-cell">
-            <span class="metric-label">今日复习 / 连续天数</span>
+            <span class="metric-label">今日 / 连续</span>
             <span class="metric-value new" id="s-today-reps">0 / 0天</span>
+          </div>
+          <div class="stat-cell">
+            <span class="metric-label">真实留存 (30天)</span>
+            <span class="metric-value good" id="s-true-retention">--</span>
           </div>
           <div class="stat-cell">
             <span class="metric-label">已掌握 (14天+)</span>
             <span class="metric-value good" id="s-mastered">0</span>
           </div>
           <div class="stat-cell">
-            <span class="metric-label">累计遗忘次数</span>
+            <span class="metric-label">累计遗忘</span>
             <span class="metric-value due" id="s-lapses">0</span>
           </div>
         </div>
 
         <div class="modal-section">
-          <div class="section-heading">近 28 天学习记录</div>
-          <div class="heatmap-grid" id="heatmap-grid"></div>
+          <div class="section-heading-row">
+            <span class="section-heading" id="heatmap-heading">近 28 天学习记录</span>
+            <div class="mini-seg" id="heatmap-range-toggle">
+              <button class="mini-seg-btn active" data-days="28" type="button">28天</button>
+              <button class="mini-seg-btn" data-days="90" type="button">90天</button>
+              <button class="mini-seg-btn" data-days="180" type="button">180天</button>
+            </div>
+          </div>
+          <div class="heatmap-wrap">
+            <div class="heatmap-grid" id="heatmap-grid"></div>
+          </div>
         </div>
 
         <div class="modal-section">
-          <div class="section-heading">未来 7 天到期复习预测</div>
+          <div class="section-heading-row">
+            <span class="section-heading" id="forecast-heading">未来 7 天到期复习预测</span>
+            <div class="mini-seg" id="forecast-range-toggle">
+              <button class="mini-seg-btn active" data-days="7" type="button">7天</button>
+              <button class="mini-seg-btn" data-days="14" type="button">14天</button>
+              <button class="mini-seg-btn" data-days="30" type="button">30天</button>
+            </div>
+          </div>
           <div class="forecast-wrap" id="forecast-chart"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-heading-row">
+            <span class="section-heading">平均记忆遗忘曲线</span>
+            <span class="section-meta" id="forgetting-curve-meta"></span>
+          </div>
+          <div class="forecast-wrap" id="forgetting-curve-chart"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-heading">Top 顽固词与易错字母位</div>
+          <div class="hotspot-list" id="error-hotspots-list"></div>
         </div>
 
         <div class="modal-section">
@@ -316,11 +395,61 @@
 
         <div class="setting-row">
           <div class="setting-info">
-            <strong>单轮新词上限</strong>
+            <strong>每日新词上限 (Daily Cap)</strong>
+            <span>每天最多引入的新词总数（含多次刷新队列）。设为 0 表示不限制。</span>
+          </div>
+          <div class="setting-control">
+            <input type="number" id="set-daily-new-cap" min="0" max="500" step="5" value="0">
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>单轮新词批量 (Batch Size)</strong>
             <span>FSRS 智能排程模式下，每次加入队列的新词数量上限。</span>
           </div>
           <div class="setting-control">
             <input type="number" id="set-daily-new" min="5" max="200" step="5" value="25">
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>英 / 美拼写变体策略</strong>
+            <span>当词条存在英美变体（如 colour / color）时的校验方式。</span>
+          </div>
+          <div class="setting-control">
+            <select id="set-accept-variants">
+              <option value="warn">接受并提示教材拼写（推荐）</option>
+              <option value="accept">静默接受变体</option>
+              <option value="strict">严格按教材拼写</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>盲听时隐藏音标</strong>
+            <span>开启盲听听写模式后，在拼完或查看答案前同时隐藏音标。</span>
+          </div>
+          <div class="setting-control">
+            <select id="set-dictation-hide-phonetic">
+              <option value="yes">隐藏音标（纯听写）</option>
+              <option value="no">保留音标提示</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>错后二次重拼</strong>
+            <span>如果本词出现拼错或查看过答案，需无提示零错重拼 1 遍后才解锁评分。</span>
+          </div>
+          <div class="setting-control">
+            <select id="set-retype-drill">
+              <option value="off">关闭</option>
+              <option value="on">开启（强化拼写）</option>
+            </select>
           </div>
         </div>
 
@@ -337,13 +466,22 @@
           </div>
         </div>
 
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>离线发音缓存</strong>
-            <span id="audio-cache-desc">正在统计已缓存的 MP3 发音文件...</span>
+        <div class="setting-row setting-row-stack">
+          <div class="setting-row-top">
+            <div class="setting-info">
+              <strong>离线发音缓存与预下载</strong>
+              <span id="audio-cache-desc">正在统计已缓存的 MP3 发音文件...</span>
+            </div>
+            <div class="setting-control control-inline">
+              <button class="secondary-btn btn-compact" id="btn-prefetch-unit" type="button">预缓存当前</button>
+              <button class="secondary-btn btn-compact" id="btn-prefetch-all" type="button">预缓存全部</button>
+              <button class="secondary-btn btn-compact hidden" id="btn-prefetch-cancel" type="button">取消</button>
+              <button class="secondary-btn btn-compact" id="btn-clear-audio-cache" type="button">清理</button>
+            </div>
           </div>
-          <div class="setting-control">
-            <button class="secondary-btn" id="btn-clear-audio-cache" type="button">清理缓存</button>
+          <div class="prefetch-status hidden" id="prefetch-status">
+            <div class="prefetch-track"><div class="prefetch-fill" id="prefetch-fill"></div></div>
+            <span class="prefetch-label" id="prefetch-label">准备中...</span>
           </div>
         </div>
 
@@ -420,6 +558,33 @@
           </div>
         </div>
 
+        <div class="setting-row setting-row-stack">
+          <div class="setting-row-top">
+            <div class="setting-info">
+              <strong>FSRS 算法版本与参数</strong>
+              <span>可切换 FSRS-5 / FSRS-6 默认权重，自定义学习步长（分钟，空格分隔）或导入 JSON 权重数组。</span>
+            </div>
+            <div class="setting-control control-inline">
+              <select id="set-fsrs-version">
+                <option value="v5">FSRS-5 (19 参)</option>
+                <option value="v6">FSRS-6 (21 参)</option>
+              </select>
+              <button class="secondary-btn btn-compact" id="btn-reset-fsrs-params" type="button">重置</button>
+            </div>
+          </div>
+          <div class="fsrs-advanced-grid">
+            <div class="edit-field">
+              <label for="set-learning-steps">学习步长（分钟，空格分隔，如 1 5 10）</label>
+              <input type="text" id="set-learning-steps" placeholder="1 5 10" autocomplete="off">
+            </div>
+            <div class="edit-field full">
+              <label for="set-custom-weights">自定义权重 JSON 数组（留空使用版本默认权重）</label>
+              <input type="text" id="set-custom-weights" placeholder="例如 [0.40, 1.18, 3.17, ...]" autocomplete="off">
+            </div>
+            <div class="fsrs-param-msg" id="fsrs-param-msg"></div>
+          </div>
+        </div>
+
         <div class="setting-row">
           <div class="setting-info">
             <strong>本地文件自动同步</strong>
@@ -433,7 +598,7 @@
         <div class="setting-row">
           <div class="setting-info">
             <strong>备份与恢复学习记录</strong>
-            <span>将 FSRS 记忆参数导出为 JSON 文件，或从备份恢复。</span>
+            <span>将 FSRS 记忆参数、复习日志与自定义词汇导出为 JSON 文件，或从备份恢复。</span>
           </div>
           <div class="setting-control control-inline">
             <button class="secondary-btn btn-compact" id="btn-export" type="button">导出 JSON</button>
@@ -445,7 +610,7 @@
         <div class="setting-row">
           <div class="setting-info">
             <strong>重置全部进度</strong>
-            <span>清空本地保存的所有 FSRS 记忆记录和错词统计（不可撤销）。</span>
+            <span>清空本地保存的所有 FSRS 记忆记录、复习日志和错词统计（保留自定义词库）。</span>
           </div>
           <div class="setting-control">
             <button class="secondary-btn btn-compact btn-danger" id="btn-reset-all" type="button">重置全部</button>
@@ -464,6 +629,13 @@
       </div>
       <div class="modal-body search-body">
         <input type="text" id="search-input" class="search-input" placeholder="输入英文单词、中文释义或单元，例如 mood / 幽默 / U3..." autocomplete="off">
+        <div class="search-filter-chips" id="search-status-filters" role="tablist" aria-label="状态筛选">
+          <button class="status-chip active" data-status="all" type="button">全部</button>
+          <button class="status-chip" data-status="due" type="button">待复习</button>
+          <button class="status-chip" data-status="errors" type="button">错词</button>
+          <button class="status-chip" data-status="new" type="button">新词</button>
+          <button class="status-chip" data-status="mastered" type="button">已掌握</button>
+        </div>
         <div class="search-results" id="search-results"></div>
       </div>
     </div>
@@ -474,9 +646,57 @@
     <div class="modal modal-edit">
       <div class="modal-header">
         <h3>词库编辑与管理</h3>
-        <button class="text-btn" data-close="edit-modal" type="button">关闭</button>
+        <div class="modal-header-actions">
+          <button class="secondary-btn btn-compact" id="btn-toggle-add-word" type="button">+ 新增词汇</button>
+          <button class="secondary-btn btn-compact" id="btn-batch-import" type="button">批量导入</button>
+          <input type="file" id="batch-import-file" accept=".csv,.tsv,.txt,.json" class="hidden">
+          <button class="text-btn" data-close="edit-modal" type="button">关闭</button>
+        </div>
       </div>
       <div class="modal-body edit-body">
+        <!-- Inline Add Custom Word Form -->
+        <form class="add-word-form hidden" id="add-word-form">
+          <div class="edit-field">
+            <label>英文拼写 *</label>
+            <input type="text" name="word" required placeholder="例如 serendipity" autocomplete="off">
+          </div>
+          <div class="edit-field">
+            <label>词性</label>
+            <input type="text" name="pos" placeholder="n. / v. / adj." autocomplete="off">
+          </div>
+          <div class="edit-field full">
+            <label>中文释义 *</label>
+            <input type="text" name="meaning" required placeholder="例如 意外发现珍奇事物的本领" autocomplete="off">
+          </div>
+          <div class="edit-field">
+            <label>音标（可选）</label>
+            <input type="text" name="phonetic" placeholder="/ˌser.ənˈdɪp.ɪ.ti/" autocomplete="off">
+          </div>
+          <div class="edit-field">
+            <label>音节划分（可选，用 · 分隔）</label>
+            <input type="text" name="syllables" placeholder="留空自动划分" autocomplete="off">
+          </div>
+          <div class="edit-field">
+            <label>所属单元</label>
+            <select name="unit">
+              <option value="U1">Unit 1</option>
+              <option value="U2">Unit 2</option>
+              <option value="U3">Unit 3</option>
+              <option value="U4">Unit 4</option>
+              <option value="U5">Unit 5</option>
+              <option value="U6">Unit 6</option>
+            </select>
+          </div>
+          <div class="edit-field">
+            <label>补充说明（拼完展示）</label>
+            <input type="text" name="extra" placeholder="搭配 / 例句 / 辨析" autocomplete="off">
+          </div>
+          <div class="edit-form-actions">
+            <button type="button" class="secondary-btn btn-compact" id="btn-cancel-add-word">取消</button>
+            <button type="submit" class="primary-btn btn-compact">添加至自定义词库</button>
+          </div>
+        </form>
+
         <div class="edit-current-bar hidden" id="edit-current-bar">
           <div class="edit-current-info">
             <span class="edit-current-label">当前词汇</span>
@@ -499,6 +719,7 @@
               <option value="all">全部词书</option>
               <option value="B1">选必一</option>
               <option value="B2">选必二</option>
+              <option value="CUSTOM">自定义</option>
             </select>
             <select id="edit-unit-filter" aria-label="按单元筛选">
               <option value="all">全部单元</option>
@@ -526,6 +747,8 @@
   <script src="js/fsrs.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/analytics.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

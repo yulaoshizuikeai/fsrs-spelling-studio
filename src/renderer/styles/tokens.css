@@ -43,6 +43,10 @@
   --heat-3: rgba(15, 118, 110, 0.72);
   --heat-4: rgba(15, 118, 110, 1.0);
 
+  --leech: #9f1239;
+  --leech-soft: rgba(159, 18, 57, 0.09);
+  --leech-border: rgba(159, 18, 57, 0.28);
+
   --backdrop: rgba(24, 24, 27, 0.34);
   --shadow-modal: 0 24px 60px -12px rgba(24, 24, 27, 0.18), 0 0 0 1px var(--border);
   --titlebar-h: 42px;
@@ -93,6 +97,10 @@
   --heat-2: rgba(54, 197, 182, 0.45);
   --heat-3: rgba(54, 197, 182, 0.72);
   --heat-4: rgba(54, 197, 182, 1.0);
+
+  --leech: #fb7185;
+  --leech-soft: rgba(251, 113, 133, 0.13);
+  --leech-border: rgba(251, 113, 133, 0.34);
 
   --backdrop: rgba(0, 0, 0, 0.56);
   --shadow-modal: 0 28px 64px -12px rgba(0, 0, 0, 0.62), 0 0 0 1px var(--border);
