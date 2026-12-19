@@ -47,6 +47,45 @@ def load_vault_b1_u1_u3():
         lookup[key] = item
     return lookup
 
+VARIANT_MAP = {
+    'licence': (['license'], 'UK'),
+    'favour': (['favor'], 'UK'),
+    'in favour of': (['in favor of'], 'UK'),
+    'emphasise': (['emphasize'], 'UK'),
+    'centimetre': (['centimeter'], 'UK'),
+    'humour': (['humor'], 'UK'),
+    'brand of humour': (['brand of humor'], 'UK'),
+    'chilli': (['chili'], 'UK'),
+    'racoon': (['raccoon'], ''),
+}
+
+
+def get_variants(word):
+    """Return (variants_list, variant_tag) for a word or phrase."""
+    key = word.strip().lower()
+    if key in VARIANT_MAP:
+        alts, tag = VARIANT_MAP[key]
+        # Preserve leading capitalization if original word is capitalized
+        if word[:1].isupper():
+            alts = [a[:1].upper() + a[1:] for a in alts]
+        return list(alts), tag
+    return [], ''
+
+
+def load_existing_baseline():
+    """Load existing data/words.json so rebuilds preserve curated fields when VOCAB_SOURCE_HTML is absent."""
+    baseline = {}
+    if not os.path.exists(OUT_JSON):
+        return baseline
+    with open(OUT_JSON, encoding='utf-8') as f:
+        data = json.load(f)
+    for item in data:
+        wid = item.get('id')
+        if wid:
+            baseline[wid] = item
+    return baseline
+
+
 def load_dict_phonetics():
     """Build word -> {uk, us, trans} lookup from qwerty-learner dicts + local CSV."""
     lookup = {}
@@ -183,11 +222,37 @@ def format_ipa(ph):
     if not ph:
         return ''
     ph = ph.strip()
+    ph = ph.replace('\u200b', '').replace('\xa0', ' ')
+    ph = ph.replace("'", 'ˈ').replace('‘', 'ˈ').replace(':', 'ː')
+    ph = ph.replace('ε', 'ɛ')
+    ph = ph.replace('，', '; ').replace('；', '; ')
+    ph = re.sub(r',(?=[A-Za-zɑɒɔəɚɛɜɝɡɪʃʊʌʒθðŋæ])', 'ˌ', ph)
+    ph = re.sub(r'\s+', ' ', ph).strip()
+    if not ph or ph == '—':
+        return ''
     if not ph.startswith('/'):
         ph = '/' + ph
     if not ph.endswith('/'):
         ph = ph + '/'
     return ph
+
+
+def lookup_dual_phonetics(key, variants, dict_lookup, existing_phonetic=''):
+    """Look up (phonetic_uk, phonetic_us) from raw dicts (trying variants if needed), with existing fallback."""
+    entry = dict_lookup.get(key)
+    if not entry:
+        for alt in variants:
+            entry = dict_lookup.get(alt.strip().lower())
+            if entry:
+                break
+
+    fallback = format_ipa(existing_phonetic)
+    raw_uk = (entry.get('uk') if entry else '') or ''
+    raw_us = (entry.get('us') if entry else '') or ''
+
+    phonetic_uk = format_ipa(raw_uk) or fallback
+    phonetic_us = format_ipa(raw_us) or fallback
+    return phonetic_uk, phonetic_us
 
 
 SYLLABLE_MAP = {
@@ -697,6 +762,7 @@ def get_syllables(word):
 
 def main():
     vault_b1 = load_vault_b1_u1_u3()
+    baseline_by_id = load_existing_baseline()
     dict_lookup = load_dict_phonetics()
     b1_defs = parse_csv_meanings('xb1_2019.csv')
     b2_defs = parse_csv_meanings('xb2_2020.csv')
@@ -710,23 +776,33 @@ def main():
     ]:
         entries = parse_unit_list(list_fn)
         for unit, word in entries:
+            idx += 1
+            wid = f'{book}-{unit}-{idx:03d}'
             key = word.lower()
             pos = ''
             meaning = ''
             extra = ''
-            phonetic = ''
+            existing_phonetic = ''
             core = None
+            base_item = baseline_by_id.get(wid)
 
             if book == 'B1' and key in vault_b1:
                 v = vault_b1[key]
                 pos = (v.get('pos') or '').strip()
                 meaning = (v.get('meaning') or '').strip()
                 ph = (v.get('phonetic') or '').strip()
-                phonetic = '' if ph == '—' else ph
+                existing_phonetic = '' if ph == '—' else ph
                 core = bool(v.get('core', True))
                 # Pull extra secondary senses only if helpful
                 if key in defs:
                     _, _, extra = clean_definition(word, defs[key])
+            elif base_item and base_item.get('word') == word:
+                # Preserve existing curated fields when rebuilding without VOCAB_SOURCE_HTML
+                pos = (base_item.get('pos') or '').strip()
+                meaning = (base_item.get('meaning') or '').strip()
+                extra = (base_item.get('extra') or '').strip()
+                existing_phonetic = (base_item.get('phonetic') or '').strip()
+                core = base_item.get('core')
             else:
                 if key in MANUAL_MEANINGS:
                     pos, meaning, extra = MANUAL_MEANINGS[key]
@@ -739,17 +815,18 @@ def main():
                     if not meaning and key in dict_lookup and dict_lookup[key]['trans']:
                         meaning = '；'.join(dict_lookup[key]['trans'][:2])
 
-            if not phonetic and key in dict_lookup:
-                ph = dict_lookup[key]['uk'] or dict_lookup[key]['us']
-                phonetic = format_ipa(ph)
+            variants, variant_tag = get_variants(word)
+            phonetic_uk, phonetic_us = lookup_dual_phonetics(
+                key, variants, dict_lookup, existing_phonetic
+            )
+            phonetic = phonetic_us or phonetic_uk or format_ipa(existing_phonetic)
 
             if not pos and ' ' in word:
                 pos = 'phr.'
 
             is_phrase = (' ' in word) or ('...' in word)
-            idx += 1
             all_words.append({
-                'id': f'{book}-{unit}-{idx:03d}',
+                'id': wid,
                 'book': book,
                 'bookTitle': '选择性必修一' if book == 'B1' else '选择性必修二',
                 'unit': unit,
@@ -757,6 +834,10 @@ def main():
                 'word': word,
                 'syllables': get_syllables(word),
                 'phonetic': phonetic,
+                'phoneticUk': phonetic_uk,
+                'phoneticUs': phonetic_us,
+                'variants': variants,
+                'variantTag': variant_tag,
                 'pos': pos,
                 'meaning': meaning,
                 'extra': extra,
@@ -783,8 +864,12 @@ def main():
     # Stats summary
     by_book_unit = Counter((w['book'], w['unit']) for w in all_words)
     with_ipa = sum(1 for w in all_words if w['phonetic'] and not w['isPhrase'])
+    with_uk = sum(1 for w in all_words if w['phoneticUk'])
+    with_us = sum(1 for w in all_words if w['phoneticUs'])
+    with_variants = sum(1 for w in all_words if w['variants'])
     single_words = sum(1 for w in all_words if not w['isPhrase'])
     print(f'Total entries: {len(all_words)} (single words: {single_words}, with IPA: {with_ipa})')
+    print(f'Dual phonetics: phoneticUk={with_uk}, phoneticUs={with_us}, variants={with_variants}')
     for k in sorted(by_book_unit):
         print(f'  {k[0]} {k[1]} ({UNIT_TITLES[k[0]][k[1]]}): {by_book_unit[k]}')
     missing_meaning = [w['word'] for w in all_words if not w['meaning']]
